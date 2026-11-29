@@ -66,6 +66,7 @@ a{color:var(--teal)}
   <li><b>App:</b> Next.js + TypeScript, PostgreSQL (encrypted, automated backups), S3 with KMS encryption for uploads.</li>
   <li><b>Security:</b> sign-in with MFA, role-based access (admin, QA reviewer, clinician view), TLS everywhere, encryption at rest, an audit log of every view, upload, decision and rule change, CloudTrail, least-privilege IAM.</li>
   <li><b>Quality:</b> automated tests for every rule, and a fixed set of reviewed notes re-run on every prompt, rule or model change.</li>
+  <li><b>Built to scale:</b> the MVP serves one agency, but every record, rule set, user and audit entry carries an agency ID from day one, and per-agency rules are part of the data model. Adding agencies later is onboarding and configuration, not a rebuild.</li>
 </ul>
 
 <h2>4. Stages, prices and timeline</h2>
@@ -88,6 +89,7 @@ a{color:var(--teal)}
 <table>
 <tr><th>Item</th><th class="num">Estimate / month</th></tr>
 <tr><td>App hosting, database with backups, storage, encryption keys, logging and firewall, one agency</td><td class="num">USD 150 to 300</td></tr>
+<tr><td>One-time setup: accepting the AWS BAA in AWS Artifact has no fee; a small test environment runs during the build from week 2</td><td class="num">about USD 30 to 60 per month during the build</td></tr>
 <tr><td>LLM use on Bedrock, 1,000 notes a month on Claude Sonnet</td><td class="num">about USD 22 to 30</td></tr>
 <tr><td>Same volume on Claude Haiku for routine notes</td><td class="num">about USD 2</td></tr>
 </table>
@@ -127,7 +129,10 @@ a{color:var(--teal)}
   <li>An AWS account with the BAA accepted in AWS Artifact (I send a step-by-step list), and a sample WellSky export.</li>
 </ul>
 
-<h2>10. About me</h2>
+<h2>10. Working together long term</h2>
+<p>I am looking for a long-term partner, not a one-off job: after the pilot I would like to carry this through the commercial version, new agencies, the browser extension and ongoing rule and model updates, on the support plans above or as new fixed-price milestones.</p>
+
+<h2>11. About me</h2>
 <p>I build software, web and Android apps (since 2024). Recent work: a Telegram booking chatbot with 46 automated tests, and an Android bulk SMS scheduler.</p>
 <p><a href="https://ksiva.github.io/portfolio">Portfolio</a> · <a href="https://www.linkedin.com/in/siva-kumar-k-77177a224">LinkedIn</a> · <a href="./">Working demo</a></p>
 
