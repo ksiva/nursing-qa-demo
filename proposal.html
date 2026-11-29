@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal: QA for home-health nursing notes (WellSky)</title>
+<style>
+:root{--ink:#18232f;--muted:#5b6b7b;--line:#dde3ea;--teal:#0f766e;--soft:#e6f4f2;--bg:#f4f6f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:36px 22px 60px}
+.doc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:38px 44px}
+@media (max-width:700px){.doc{padding:24px 18px}}
+h1{font-size:26px;line-height:1.25;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 22px}
+h2{font-size:18px;margin:34px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:18px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#f7f9fb;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+td.num,th.num{text-align:right;white-space:nowrap}
+tr.total td{font-weight:700;border-top:2px solid var(--ink)}
+.box{background:var(--soft);border-radius:10px;padding:14px 18px;margin:14px 0}
+.warn{background:#fff8e6;border:1px solid #f3d999;border-radius:10px;padding:12px 16px;margin:14px 0}
+ul,ol{padding-left:22px} li{margin:4px 0}
+a{color:var(--teal)}
+.small{font-size:13.5px;color:var(--muted)}
+.cta{display:inline-block;background:var(--teal);color:#fff;text-decoration:none;font-weight:600;padding:9px 16px;border-radius:8px;margin:4px 8px 4px 0}
+@media print{body{background:#fff}.wrap{padding:0}.doc{border:0;padding:0}.cta{color:var(--teal);background:none;padding:0}}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="doc">
+
+<h1>QA review for home-health nursing notes in Kinnser/WellSky</h1>
+<p class="lead">Proposal by Siva Kumar K · Nov 29, 2026 · fixed price, milestone based</p>
+
+<a class="cta" href="./">Open the working demo (synthetic notes)</a>
+
+<div class="box"><b>In short.</b> A tool that reads a nursing note exported from WellSky, runs your QA rules plus an LLM check for contradictions, and gives the reviewer a report: each finding with severity, the exact note text, the rule it breaks and the correction. The reviewer accepts or dismisses each one; nothing is ever written back to the chart. It runs inside your own AWS account under your AWS Business Associate Addendum, so patient data never sits with me. Discovery + POC + MVP: <b>USD 5,200</b>, 8 weeks, with a stop point after the POC.</div>
+
+<h2>1. Approach</h2>
+<ol>
+  <li><b>Rules engine (deterministic).</b> Clear-cut checks run as code, not as a model guess: time in and out, signature and credentials, complete vitals, out-of-range vitals with no documented physician notification, medication entries missing dose, route or frequency, a missing homebound narrative, ordered interventions not documented (for example wound care without measurements), teaching without a patient response. Your QA lead owns the rules and edits them in an admin screen: on/off, severity, thresholds and wording.</li>
+  <li><b>LLM narrative check.</b> A model reads the note for what rules cannot catch: contradictions between sections, a new medication mentioned in the narrative but missing from the profile, a narrative that undercuts homebound status, a plan of care item with no matching intervention. It returns strict JSON.</li>
+  <li><b>Evidence check.</b> Every model finding must quote the note. Code drops any finding whose quote is not found word for word, so the tool only points at text that is there and never invents patient information.</li>
+  <li><b>Reviewer in control.</b> Accept or dismiss each finding, send a correction checklist to the clinician, and see history per note and per clinician. No automatic edits to clinical records.</li>
+  <li><b>Measured, not assumed.</b> Before the MVP is built, the POC is scored against notes your team already reviewed by hand: findings caught, false flags, and review minutes per note.</li>
+</ol>
+<p>The demo shows this flow on three invented notes. The rules there map to 42 CFR 484.110 (clinical records), 484.55 (comprehensive assessment, drug regimen review), 484.60 (plan of care) and 409.42 (homebound); in the build, your QA lead's checklist decides the final set.</p>
+
+<h2>2. WellSky integration: options and my recommendation</h2>
+<p>I found no public developer API for WellSky Home Health; WellSky's published APIs are product-specific (for example a read-only FHIR API for its hospice product under a licence agreement). So partner-API access is something I confirm with you and WellSky during discovery, not something I promise up front.</p>
+<table>
+<tr><th>Route</th><th>For</th><th>Against</th></tr>
+<tr><td><b>Secure upload</b> of notes exported from WellSky (recommended for phase 1)</td><td>Works now, no WellSky approval needed, simplest to secure and audit</td><td>A manual export/upload step per batch</td></tr>
+<tr><td>Browser extension (phase 2)</td><td>Review inside the WellSky screen, one click</td><td>Must respect WellSky's terms; breaks when their screens change; needs careful security review</td></tr>
+<tr><td>Browser automation</td><td>No manual export</td><td>Fragile, stores a login, may conflict with WellSky's terms; I would only use it with WellSky's written OK</td></tr>
+<tr><td>Partner API</td><td>Cleanest long-term</td><td>Depends on WellSky granting access; timing and cost unknown</td></tr>
+</table>
+
+<h2>3. Stack</h2>
+<ul>
+  <li><b>Hosting:</b> your AWS account, US region, HIPAA-eligible services only, after your AWS BAA is accepted in AWS Artifact.</li>
+  <li><b>Model:</b> Anthropic Claude (Haiku for routine checks, Sonnet where reasoning matters) on Amazon Bedrock. Bedrock is on AWS's HIPAA-eligible list; I confirm the exact model coverage with AWS in discovery. Alternatives with a BAA: Azure OpenAI or Google Vertex AI. No routers or services without a BAA.</li>
+  <li><b>App:</b> Next.js + TypeScript, PostgreSQL (encrypted, automated backups), S3 with KMS encryption for uploads.</li>
+  <li><b>Security:</b> sign-in with MFA, role-based access (admin, QA reviewer, clinician view), TLS everywhere, encryption at rest, an audit log of every view, upload, decision and rule change, CloudTrail, least-privilege IAM.</li>
+  <li><b>Quality:</b> automated tests for every rule, and a fixed set of reviewed notes re-run on every prompt, rule or model change.</li>
+</ul>
+
+<h2>4. Stages, prices and timeline</h2>
+<p class="small">Dates assume a start on Monday, Nov 30, 2026; if the start moves, the weeks move with it.</p>
+<table>
+<tr><th>Stage</th><th>What you get</th><th>Weeks</th><th class="num">Price (USD)</th></tr>
+<tr><td><b>1. Technical discovery</b></td><td>Integration decision (export formats, extension feasibility, partner-API inquiry), your QA checklist turned into a rules spec with your QA lead, AWS account and BAA setup checklist, de-identification plan, written feasibility report with confirmed MVP scope</td><td>1<br><span class="small">Nov 30 to Dec 4</span></td><td class="num">600</td></tr>
+<tr><td><b>2. Proof of concept</b></td><td>Working upload → rules + LLM → QA report on de-identified notes; scored against 20+ notes your team already reviewed (catch rate, false flags, minutes per note); demo call. <b>You can stop here</b> and keep everything.</td><td>2 to 3<br><span class="small">Dec 7 to Dec 18</span></td><td class="num">1,200</td></tr>
+<tr><td><b>3. MVP</b></td><td>Dashboard (queue, findings, decisions, history), rules editor, sign-in and roles, audit log, encryption, deploy to your AWS, validation on 50+ reviewed notes, admin and user guides, deployment and operating-cost document, full source code and IP transfer</td><td>4 to 8<br><span class="small">Dec 21 to Jan 22, 2027</span></td><td class="num">3,400 (cap)</td></tr>
+<tr class="total"><td colspan="3">Discovery + POC + MVP</td><td class="num">5,200</td></tr>
+</table>
+<p><b>Included at no extra cost:</b> CSV and PDF export of each report with rule references, reviewer accept/dismiss sign-off on each finding (also feeds the accuracy numbers), and a copy-ready correction checklist for the clinician.</p>
+<p><b>MVP price:</b> USD 3,400 is a cap, confirmed in writing at the end of the POC. It assumes: one agency; notes exported as text or digital PDF (scanned images would need OCR, priced separately); up to about 30 rules; de-identified, hand-reviewed notes from you by the start of week 2. If discovery shows a cheaper route, the price goes down; it does not go up without your written OK.</p>
+<p><b>Payment:</b> one milestone per stage through Contra, released on acceptance of that stage.</p>
+
+<h3>4b. Future commercial expansion (quoted after the pilot)</h3>
+<p>Multi-agency tenancy and onboarding, per-agency rule packs, the browser extension, billing and subscriptions, SSO, and compliance documentation for your customers' audits. Indicative <b>USD 4,500 to 7,000</b>, fixed once the pilot results and WellSky access are known.</p>
+
+<h2>5. Monthly operating costs (paid to AWS directly from your account)</h2>
+<table>
+<tr><th>Item</th><th class="num">Estimate / month</th></tr>
+<tr><td>App hosting, database with backups, storage, encryption keys, logging and firewall, one agency</td><td class="num">USD 150 to 300</td></tr>
+<tr><td>LLM use on Bedrock, 1,000 notes a month on Claude Sonnet</td><td class="num">about USD 22 to 30</td></tr>
+<tr><td>Same volume on Claude Haiku for routine notes</td><td class="num">about USD 2</td></tr>
+</table>
+<p class="small">Worked per note: a note of ~3,000 tokens plus ~4,000 tokens of cached rules and instructions, and ~1,500 tokens of JSON output. At Bedrock's list prices on Nov 29, 2026 (Sonnet 5.5: USD 2 per million input tokens, 10 per million output, 0.10 per million cached reads) that is about USD 0.006 + 0.0004 + 0.015 ≈ <b>USD 0.022 per note</b> (about 0.03 without caching). Haiku 5.5 (USD 0.10 / 0.50 per million) is about USD 0.0015 per note. Prices for US-only processing may differ slightly; I confirm them in discovery.</p>
+
+<h2>6. HIPAA and safety design</h2>
+<ul>
+  <li>PHI stays in your AWS account under your BAA. I work only with de-identified notes your team has already reviewed by hand; I do not need access to live PHI to build this.</li>
+  <li>Only services covered by a BAA touch patient data; no third-party model routers.</li>
+  <li>The tool reads and reports. It never edits the clinical record and never writes patient facts that are not in the note (evidence check above).</li>
+  <li>Every finding cites a rule and the exact note text, so a reviewer can check it in seconds.</li>
+  <li>HIPAA compliance is shared: the architecture and controls are built in, and your policies, staff training and BAA complete it. I will document the technical safeguards for your records.</li>
+</ul>
+
+<h2>7. Risks and limits, plainly</h2>
+<ul>
+  <li><b>WellSky access.</b> No public API; phase 1 relies on exports. If your workflow needs in-screen review sooner, the extension moves forward and the price is re-quoted before any work.</li>
+  <li><b>My background.</b> I have built software, web and Android apps for 2+ years, but this would be my first healthcare and WellSky project. The clinical rules come from your QA lead; my job is to encode them precisely, test them, and prove accuracy against your own reviews before you commit to the MVP.</li>
+  <li><b>Accuracy.</b> The LLM layer can miss things or over-flag. The reviewer decides every finding, and the POC numbers show the real rate before you pay for more.</li>
+  <li><b>Input quality.</b> Scanned or handwritten notes need OCR and lower accuracy; text exports are assumed.</li>
+  <li><b>Holiday weeks.</b> Weeks 4 to 5 cross the US holidays; I keep working, but sign-offs may wait for your team.</li>
+</ul>
+
+<h2>8. Maintenance and support</h2>
+<table>
+<tr><th>Option</th><th>Includes</th><th class="num">Price</th></tr>
+<tr><td>First 30 days after launch</td><td>Fixes for anything that does not work as accepted</td><td class="num">included</td></tr>
+<tr><td>Care</td><td>Up to 5 hours: monitoring, security patches, bug fixes, small rule changes, model-version updates with the accuracy set re-run</td><td class="num">USD 300 / month</td></tr>
+<tr><td>Partner</td><td>Up to 15 hours: Care plus new rule packs, monthly accuracy report, small features, faster response</td><td class="num">USD 800 / month</td></tr>
+<tr><td>Ad hoc</td><td>Anything outside a plan</td><td class="num">USD 30 / hour</td></tr>
+</table>
+
+<h2>9. What I need from you</h2>
+<ul>
+  <li>20+ nursing notes with your QA reviewers' findings, de-identified by your team using the week-1 plan (dates shifted, times kept), by the start of week 2; 50+ by week 6.</li>
+  <li>About an hour a week with your QA lead for rules and acceptance.</li>
+  <li>An AWS account with the BAA accepted in AWS Artifact (I send a step-by-step list), and a sample WellSky export.</li>
+</ul>
+
+<h2>10. About me</h2>
+<p>I build software, web and Android apps (since 2024). Recent work: a Telegram booking chatbot with 46 automated tests, and an Android bulk SMS scheduler.</p>
+<p><a href="https://ksiva.github.io/portfolio">Portfolio</a> · <a href="https://www.linkedin.com/in/siva-kumar-k-77177a224">LinkedIn</a> · <a href="./">Working demo</a></p>
+
+<p class="small" style="margin-top:28px">Sources for the figures above (checked Nov 29, 2026): AWS HIPAA Eligible Services Reference; Amazon Bedrock pricing (Anthropic, global cross-region, US East); 42 CFR Parts 484 and 409. The demo uses invented data only.</p>
+</div></div>
+</body>
+</html>

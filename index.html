@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nursing Note QA: concept demo (synthetic data)</title>
+<meta name="description" content="Concept demo of a rules + LLM QA review for home-health nursing notes. Fully synthetic data. Not for clinical use.">
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#fff; --ink:#18232f; --muted:#5b6b7b; --line:#dde3ea;
+  --teal:#0f766e; --teal-soft:#e6f4f2;
+  --high:#b42318; --high-soft:#fdecea; --med:#b54708; --med-soft:#fef3e2; --low:#3757a8; --low-soft:#eaf0fb;
+  --ok:#067647; --ok-soft:#e8f6ee;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.banner{background:#7a1f1f;color:#fff;text-align:center;font-weight:600;font-size:13px;letter-spacing:.02em;padding:7px 12px}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}
+header .sub{color:var(--muted);font-size:13px}
+nav.tabs{margin-left:auto;display:flex;gap:4px}
+nav.tabs button{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:14px;color:var(--ink)}
+nav.tabs button[aria-selected=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+main{max-width:1400px;margin:0 auto;padding:18px 24px 40px}
+.grid{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+@media (max-width:1100px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+.notes button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:12px 16px;cursor:pointer;font:inherit}
+.notes button:last-child{border-bottom:0;border-radius:0 0 12px 12px}
+.notes button[aria-current=true]{background:var(--teal-soft);box-shadow:inset 3px 0 0 var(--teal)}
+.notes .nm{font-weight:600;font-size:14px}
+.notes .meta{font-size:12px;color:var(--muted)}
+.counts{display:flex;gap:6px;margin-top:6px}
+.pill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}
+.pill.high{background:var(--high-soft);color:var(--high)} .pill.medium{background:var(--med-soft);color:var(--med)}
+.pill.low{background:var(--low-soft);color:var(--low)} .pill.ok{background:var(--ok-soft);color:var(--ok)}
+pre.note{margin:0;padding:14px 16px;font:13px/1.6 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:76vh;overflow:auto}
+pre.note mark{background:#fff1a8;border-radius:3px;padding:0 1px}
+pre.note mark.flash{outline:2px solid var(--med)}
+.summary{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.summary .big{font-size:22px;font-weight:700}
+.summary .lbl{font-size:12px;color:var(--muted)}
+.summary .sp{flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--teal)}
+.btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+.findings{list-style:none;margin:0;padding:0;max-height:70vh;overflow:auto}
+.f{padding:12px 16px;border-bottom:1px solid var(--line)}
+.f.done{opacity:.55}
+.f .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sev{font-size:11px;font-weight:700;text-transform:uppercase;padding:2px 8px;border-radius:6px}
+.sev.high{background:var(--high-soft);color:var(--high)} .sev.medium{background:var(--med-soft);color:var(--med)} .sev.low{background:var(--low-soft);color:var(--low)}
+.src{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.src.llm{color:#6d28d9;border-color:#ddd0fb;background:#f6f2ff}
+.f .title{font-weight:600}
+.f .cite{font-size:12px;color:var(--muted)}
+.f p{margin:6px 0 0;font-size:14px}
+.f .fix{background:#f7faf9;border-left:3px solid var(--teal);padding:6px 10px;margin-top:8px;font-size:14px}
+.f .ev{font:12px/1.5 var(--mono);color:#3a4652;background:#f6f7f9;border-radius:6px;padding:4px 8px;margin-top:6px;cursor:pointer}
+.f .verified{font-size:12px;color:var(--ok);font-weight:600}
+.f .actions{display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.f .state{font-size:12px;font-weight:700}
+.empty{padding:16px;color:var(--muted)}
+table.rules{width:100%;border-collapse:collapse;font-size:14px}
+table.rules th,table.rules td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rules th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+table.rules select,table.rules input[type=number]{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px}
+.howto{padding:18px 22px;max-width:920px}
+.howto ol{padding-left:20px} .howto li{margin:8px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.flow span{background:var(--teal-soft);color:var(--teal);font-weight:600;font-size:13px;padding:8px 12px;border-radius:8px}
+.flow i{color:var(--muted);font-style:normal}
+.note-box{background:#fff8e6;border:1px solid #f3d999;border-radius:10px;padding:10px 14px;font-size:14px;margin:12px 0}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:10px 24px 30px}
+footer a{color:var(--teal)}
+.hidden{display:none}
+@media print{
+  .banner{background:#fff;color:#7a1f1f;border-bottom:2px solid #7a1f1f}
+  header nav,.notes,#noteCard,.actions,.summary .btn,footer{display:none!important}
+  .grid{display:block} .findings{max-height:none;overflow:visible} body{background:#fff}
+}
+</style>
+</head>
+<body>
+<div class="banner">SYNTHETIC DATA ONLY: invented patients and notes, no real PHI. Concept demo, not for clinical use.</div>
+<header>
+  <div>
+    <h1>Nursing Note QA: concept demo</h1>
+    <div class="sub">Rules engine + LLM narrative check, with a human reviewer in control. Nothing is written back to the EHR.</div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="review">QA review</button>
+    <button role="tab" aria-selected="false" data-tab="rules">Rules (admin)</button>
+    <button role="tab" aria-selected="false" data-tab="how">How it works</button>
+  </nav>
+</header>
+
+<main>
+<section id="tab-review">
+  <div class="grid">
+    <div class="card"><h2>Notes in queue</h2><div class="notes" id="noteList"></div></div>
+    <div class="card" id="noteCard"><h2 id="noteTitle">Note</h2><pre class="note" id="noteText"></pre></div>
+    <div class="card" id="reportCard">
+      <h2>QA report</h2>
+      <div class="summary" id="summary"></div>
+      <ul class="findings" id="findings"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="tab-rules" class="hidden">
+  <div class="card">
+    <h2>QA rules: an admin can switch rules on or off, change severity and edit thresholds. The report re-runs at once.</h2>
+    <table class="rules"><thead><tr><th>On</th><th>Rule</th><th>Reference</th><th>Severity</th><th>Setting</th></tr></thead><tbody id="rulesBody"></tbody></table>
+  </div>
+</section>
+
+<section id="tab-how" class="hidden">
+  <div class="card howto">
+    <h2 style="margin:-18px -22px 14px;padding:12px 22px">How the real build would work</h2>
+    <div class="flow"><span>Note exported from WellSky</span><i>→</i><span>Secure upload (your AWS)</span><i>→</i><span>Rules engine</span><i>→</i><span>LLM narrative check</span><i>→</i><span>Evidence check</span><i>→</i><span>QA reviewer decides</span></div>
+    <ol>
+      <li><b>Rules engine (deterministic).</b> Checks that are clear-cut run as code, not as a model guess: time in/out, signature and credentials, complete vitals, out-of-range vitals with no documented notification, incomplete medication entries, missing homebound narrative, ordered wound care without measurements. Your QA lead owns these rules and edits them in the admin screen.</li>
+      <li><b>LLM narrative check.</b> A model reads the note for what rules cannot catch: contradictions (vitals say 0/10 pain, narrative says 6/10), a new medication mentioned in the narrative but missing from the profile, a story that undercuts homebound status. It must return strict JSON, and every finding must quote the note.</li>
+      <li><b>Evidence check (no fabrication).</b> Code drops any model finding whose quote is not found word for word in the note. The tool only points at text that is there; it never adds patient information.</li>
+      <li><b>Human in control.</b> The reviewer accepts or dismisses each finding and copies the correction checklist to the clinician. The tool never edits the clinical record.</li>
+      <li><b>Privacy design.</b> In the real build everything runs in the agency's own AWS account under its AWS Business Associate Addendum, on HIPAA-eligible services (Amazon Bedrock for the model), with encryption, role-based access and an audit log. Development uses only de-identified notes.</li>
+    </ol>
+    <div class="note-box"><b>About this public demo:</b> the rules engine runs live in your browser. The LLM findings are a recorded sample in the same JSON format the real build uses (this page calls no model and sends nothing anywhere), but they still pass through the live evidence check below each finding.</div>
+  </div>
+</section>
+</main>
+<footer>Concept demo by Siva Kumar K · <a href="https://ksiva.github.io/portfolio">portfolio</a> · All names, IDs and clinical details are invented.</footer>
+
+<script>
+const NOTES = [
+{ id:'SYN-1001', patient:'Jane Sample', visit:'SN visit 3 of 8', text:
+`VISIT: Skilled Nursing Visit (SYNTHETIC)
+PATIENT: Jane Sample   ID: SYN-1001   DOB: 01/01/1940 (synthetic)
+DATE: 11/23/2026   TIME IN: 10:05   TIME OUT: 10:55
+CLINICIAN: L. Rivera, RN
+ORDERS (plan of care): SN 2w4. Assess cardiopulmonary status, medication teaching. Notify physician if SBP > 160 or < 90, HR > 110, SpO2 < 90%.
+VITALS: T 98.1 F | P 76 | R 16 | BP 138/82 | SpO2 | Pain 2/10
+MEDICATIONS:
+- Lisinopril 10 mg PO daily
+- Metoprolol tartrate 25 mg
+- Atorvastatin 20 mg PO at bedtime
+HOMEBOUND STATUS: Requires walker and standby assist of one for all ambulation outside the home; leaving home takes considerable and taxing effort due to dyspnea after 20 feet.
+SKILLED INTERVENTIONS: Cardiopulmonary assessment. Lungs clear bilaterally. No edema. Medication reconciliation completed with patient.
+TEACHING: Taught low-sodium diet and daily weights.
+NARRATIVE: Patient alert and oriented x3, reports mild knee pain 2/10, ambulating in home with walker. Daily weight log reviewed, stable.
+PLAN / NEXT VISIT: Next SN visit 11/25/2026. Continue teaching on heart-failure warning signs.
+SIGNATURE: L. Rivera, RN  11/23/2026 11:02`},
+{ id:'SYN-1002', patient:'Ruth Example', visit:'SN visit 5 of 8', text:
+`VISIT: Skilled Nursing Visit (SYNTHETIC)
+PATIENT: Ruth Example   ID: SYN-1002   DOB: 02/02/1938 (synthetic)
+DATE: 11/24/2026   TIME IN: 09:10   TIME OUT:
+CLINICIAN: A. Morgan, RN
+ORDERS (plan of care): SN 2w4. Wound care to left heel: cleanse with NS, apply hydrocolloid, change every 3 days. Notify physician if SBP > 160 or < 90, HR > 110, SpO2 < 90%.
+VITALS: T 98.4 F | P 88 | R 18 | BP 172/96 | SpO2 95% | Pain 0/10
+MEDICATIONS:
+- Lisinopril 10 mg PO daily
+- Metformin 500 mg PO BID
+- Acetaminophen 500 mg PO every 6 hours as needed
+HOMEBOUND STATUS:
+SKILLED INTERVENTIONS: Wound care to left heel per orders. Wound bed pink, small serous drainage, edges intact. Dressing changed.
+TEACHING: Taught patient signs of wound infection; patient verbalized understanding.
+NARRATIVE: Patient reports pain 6/10 in left hip since yesterday, rates it worse when standing. Daughter states cardiology started furosemide 40 mg daily last week. Patient tolerated visit.
+PLAN / NEXT VISIT: Next SN visit 11/27/2026 for wound care.
+SIGNATURE: A. Morgan, RN  11/24/2026 10:20`},
+{ id:'SYN-1003', patient:'Henry Placeholder', visit:'SN visit 2 of 4', text:
+`VISIT: Skilled Nursing Visit (SYNTHETIC)
+PATIENT: Henry Placeholder   ID: SYN-1003   DOB: 03/03/1942 (synthetic)
+DATE: 11/24/2026   TIME IN: 13:30   TIME OUT: 14:15
+CLINICIAN: K. Osei
+ORDERS (plan of care): SN 1w4. Assess respiratory status, COPD teaching. Notify physician if SBP > 160 or < 90, HR > 110, SpO2 < 90%.
+VITALS: T 99.0 F | P 104 | R 22 | BP 128/78 | SpO2 88% | Pain 1/10
+MEDICATIONS:
+- Tiotropium 18 mcg inhaled daily
+- Albuterol HFA 2 puffs inhaled every 4 hours as needed
+- Prednisone 10 mg PO daily
+HOMEBOUND STATUS: Short of breath with exertion; leaving home requires portable oxygen and assistance of caregiver.
+SKILLED INTERVENTIONS: Respiratory assessment. Lungs clear bilaterally. Crackles noted at bilateral bases on auscultation. Inhaler technique observed.
+TEACHING: Reviewed pursed-lip breathing.
+NARRATIVE: Patient states he walks to the grocery store two blocks away every morning without help. Using oxygen at 2 L at night only.
+PLAN / NEXT VISIT:
+SIGNATURE: K. Osei  11/24/2026 14:40`}
+];
+
+// Recorded sample of the LLM layer's strict-JSON output (the real build calls the model in the agency's AWS account).
+const LLM = {
+ 'SYN-1001': [],
+ 'SYN-1002': [
+  {severity:'medium', title:'Pain score contradicts narrative', evidence:['Pain 0/10','reports pain 6/10 in left hip'], cite:'42 CFR 484.110: accurate clinical record',
+   explanation:'Vitals record pain 0/10 while the narrative records 6/10 hip pain. A surveyor or auditor reads this as an inaccurate note, and new hip pain may need assessment.',
+   fix:'Correct the vitals pain score or explain the difference; document a pain assessment of the left hip and whether the physician was told.'},
+  {severity:'high', title:'New medication not in medication profile', evidence:['cardiology started furosemide 40 mg daily'], cite:'42 CFR 484.55(c)(5): drug regimen review',
+   explanation:'The narrative reports a new diuretic that does not appear in the medication list, so the drug regimen review is incomplete.',
+   fix:'Reconcile: add furosemide with dose, route and frequency after confirming the order, check for interactions, and note who confirmed it.'}
+ ],
+ 'SYN-1003': [
+  {severity:'high', title:'Lung findings contradict each other', evidence:['Lungs clear bilaterally','Crackles noted at bilateral bases'], cite:'42 CFR 484.110: accurate clinical record',
+   explanation:'The same assessment says lungs are clear and that crackles were heard. With SpO2 88% and R 22 this change in status matters.',
+   fix:'Correct the assessment to one finding and document follow-up for the abnormal finding.'},
+  {severity:'medium', title:'Narrative undercuts homebound status', evidence:['walks to the grocery store two blocks away every morning without help'], cite:'42 CFR 409.42(a): homebound requirement',
+   explanation:'The narrative describes routine, unassisted trips out of the home, which conflicts with the homebound statement in the same note.',
+   fix:'Clarify the actual effort, assistance and frequency of absences, or review homebound eligibility with the clinical manager.'},
+  {severity:'low', title:'Oxygen use differs from homebound statement', evidence:['oxygen at 2 L at night only','requires portable oxygen'], cite:'Agency rule (editable)',
+   explanation:'Homebound status cites portable oxygen to leave home; the narrative says oxygen is used at night only.',
+   fix:'Document the oxygen order and actual use consistently.'}
+ ]
+};
+
+const RULES = [
+ {id:'R01', on:true, sev:'high', name:'Time in and time out documented', cite:'42 CFR 484.110(b): entries dated and timed'},
+ {id:'R02', on:true, sev:'high', name:'Signature with clinician credentials', cite:'42 CFR 484.110(b): authentication'},
+ {id:'R03', on:true, sev:'medium', name:'Complete vital signs (T, P, R, BP, SpO2, pain)', cite:'Agency rule (editable)'},
+ {id:'R04', on:true, sev:'high', name:'Out-of-range vitals have a documented physician notification', cite:'42 CFR 484.60(c): alert physician to changes', param:{label:'Default SBP limit when orders set none', value:160}},
+ {id:'R05', on:true, sev:'medium', name:'Each medication has dose, route and frequency', cite:'42 CFR 484.55(c)(5): drug regimen review'},
+ {id:'R06', on:true, sev:'high', name:'Homebound status narrative present', cite:'42 CFR 409.42(a): homebound requirement'},
+ {id:'R07', on:true, sev:'medium', name:'Ordered wound care has measurements (L x W x D)', cite:'42 CFR 484.60(b): conform to orders'},
+ {id:'R08', on:true, sev:'low', name:'Teaching documents the patient response', cite:'Agency rule (editable)'},
+ {id:'R09', on:true, sev:'low', name:'Plan or next visit documented', cite:'Agency rule (editable)'},
+];
+
+const rx = k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const field = (t, key) => { const m = t.match(new RegExp('^' + rx(key) + ':(.*)$', 'm')); return m ? m[1].trim() : null; };
+const section = (t, key) => { const m = t.match(new RegExp('^' + rx(key) + ':\\n([\\s\\S]*?)(?=^[A-Z /()]+:|$(?![\\s\\S]))', 'm')); return m ? m[1] : ''; };
+
+const CHECKS = {
+ R01: t => { const out = []; if (!/TIME IN:\s*\d/.test(t)) out.push(['Time in is missing','TIME IN:']);
+   if (!/TIME OUT:\s*\d/.test(t)) out.push(['Time out is missing','TIME OUT:']); return out.map(([title,ev]) => ({title, evidence:[ev],
+   explanation:'Visit entries must be dated and timed; a missing time also blocks visit-length and billing checks.', fix:'Add the actual time out from the visit record or EVV.'})); },
+ R02: t => { const s = field(t,'SIGNATURE') || ''; const c = field(t,'CLINICIAN') || '';
+   if (!/\b(RN|LPN|LVN|PT|OT|SLP)\b/.test(s + ' ' + c)) return [{title:'Signature lacks clinician credentials', evidence:['SIGNATURE: ' + s],
+   explanation:'The note is signed without a discipline credential, so authentication is incomplete.', fix:'Re-sign with the clinician credential (for example RN or LPN).'}]; return []; },
+ R03: t => { const v = field(t,'VITALS') || ''; const miss = [];
+   for (const [k,re] of [['temperature',/T\s*\d/],['pulse',/P\s*\d/],['respirations',/R\s*\d/],['blood pressure',/BP\s*\d+\/\d+/],['SpO2',/SpO2\s*\d/],['pain',/Pain\s*\d/]]) if (!re.test(v)) miss.push(k);
+   return miss.length ? [{title:'Vital signs incomplete: ' + miss.join(', '), evidence:['VITALS: ' + v], explanation:'A full set of vitals is expected at each skilled nursing visit.', fix:'Add the missing value(s) or the reason they were not taken.'}] : []; },
+ R04: (t, p) => { const v = field(t,'VITALS') || ''; const o = field(t,'ORDERS (plan of care)') || ''; const out = [];
+   const sbpMax = +(o.match(/SBP\s*>\s*(\d+)/)||[])[1] || p.value; const hrMax = +(o.match(/HR\s*>\s*(\d+)/)||[])[1] || 110; const spMin = +(o.match(/SpO2\s*<\s*(\d+)/)||[])[1] || 90;
+   const bp = v.match(/BP\s*(\d+)\/(\d+)/), hr = v.match(/P\s*(\d+)/), sp = v.match(/SpO2\s*(\d+)/);
+   if (bp && +bp[1] > sbpMax) out.push(['Systolic BP ' + bp[1] + ' is above the ordered limit of ' + sbpMax, bp[0]]);
+   if (hr && +hr[1] > hrMax) out.push(['Heart rate ' + hr[1] + ' is above the ordered limit of ' + hrMax, hr[0]]);
+   if (sp && +sp[1] < spMin) out.push(['SpO2 ' + sp[1] + '% is below the ordered limit of ' + spMin + '%', sp[0]]);
+   const notified = /(notified|called|reported to|faxed).{0,40}(physician|MD|provider|doctor)/i.test(t.replace(/^ORDERS.*$/m, ''));
+   return notified ? [] : out.map(([title, ev]) => ({title: title + ', no notification documented', evidence:[ev],
+     explanation:'The plan of care sets notification limits. A value outside them with no documented call is a common survey and audit finding.', fix:'Document who was notified, when, and the response or new orders.'})); },
+ R05: t => section(t,'MEDICATIONS').split('\n').filter(l => l.trim().startsWith('-')).flatMap(l => { const med = l.replace(/^\s*-\s*/,''); const miss = [];
+   if (!/\d+\s*(mg|mcg|g|units|puffs|mL)/i.test(med)) miss.push('dose');
+   if (!/\b(PO|IV|IM|SC|SQ|inhaled|topical|SL|PR)\b/i.test(med)) miss.push('route');
+   if (!/(daily|BID|TID|QID|every|at bedtime|weekly|as needed|PRN|q\d)/i.test(med)) miss.push('frequency');
+   return miss.length ? [{title:'Medication entry missing ' + miss.join(' and '), evidence:[med], explanation:'Each medication needs dose, route and frequency for a complete drug regimen review.', fix:'Complete the entry from the current order: ' + med + ' + ' + miss.join(', ') + '.'}] : []; }),
+ R06: t => { const h = field(t,'HOMEBOUND STATUS'); return (!h || h.length < 25) ? [{title:'Homebound status not described', evidence:['HOMEBOUND STATUS:'],
+   explanation:'Each visit should support why leaving home takes considerable and taxing effort; a blank field is a payment risk.', fix:'Describe the condition, the device or assistance needed, and the effort required to leave home.'}] : []; },
+ R07: t => { const o = field(t,'ORDERS (plan of care)') || ''; if (!/wound care/i.test(o)) return [];
+   return /\d+(\.\d+)?\s*(cm|mm)?\s*x\s*\d/i.test(t) ? [] : [{title:'Wound care ordered but no wound measurements', evidence:[(t.match(/Wound care to [^.]+/i)||['Wound care'])[0]],
+   explanation:'Wound care was ordered and done, but length, width and depth are not recorded, so healing cannot be tracked.', fix:'Add measurements (L x W x D in cm), drainage amount and wound stage or type.'}]; },
+ R08: t => { const tch = field(t,'TEACHING') || ''; return (tch && !/(verbaliz|demonstrat|return demo|understanding|response)/i.test(tch)) ? [{title:'Teaching without patient or caregiver response', evidence:['TEACHING: ' + tch],
+   explanation:'Teaching should record how the patient or caregiver responded so progress toward goals is measurable.', fix:'Add the response (for example verbalized understanding, return demonstration, needs reinforcement).'}] : []; },
+ R09: t => { const p = field(t,'PLAN / NEXT VISIT'); return (!p) ? [{title:'No plan or next visit documented', evidence:['PLAN / NEXT VISIT:'],
+   explanation:'The note does not say what happens next, which weakens care coordination.', fix:'Add the next visit date and the focus of the next visit.'}] : []; },
+};
+
+const decisions = {}; // key -> 'accepted' | 'dismissed'
+let current = 0;
+const sevOrder = {high:0, medium:1, low:2};
+
+function runQA(note) {
+  const out = [];
+  for (const r of RULES) { if (!r.on) continue;
+    for (const f of CHECKS[r.id](note.text, r.param || {})) out.push({...f, source:'Rule ' + r.id, severity:r.sev, cite:r.cite, key: note.id + ':' + r.id + ':' + f.title}); }
+  for (const f of LLM[note.id]) {
+    const ok = f.evidence.every(q => note.text.includes(q));
+    if (ok) out.push({...f, source:'LLM check', llm:true, verified:true, key: note.id + ':LLM:' + f.title});
+  }
+  return out.sort((a,b) => sevOrder[a.severity] - sevOrder[b.severity]);
+}
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function renderList() {
+  document.getElementById('noteList').innerHTML = NOTES.map((n,i) => { const f = runQA(n); const c = s => f.filter(x => x.severity===s).length;
+    return `<button aria-current="${i===current}" data-i="${i}"><div class="nm">${esc(n.patient)}</div><div class="meta">${n.id} · ${n.visit}</div>
+    <div class="counts">${f.length ? ['high','medium','low'].map(s => c(s) ? `<span class="pill ${s}">${c(s)} ${s}</span>` : '').join('') : '<span class="pill ok">no findings</span>'}</div></button>`; }).join('');
+  document.querySelectorAll('#noteList button').forEach(b => b.onclick = () => { current = +b.dataset.i; render(); });
+}
+
+function renderNote(findings) {
+  const n = NOTES[current]; let html = esc(n.text);
+  const quotes = [...new Set(findings.flatMap(f => f.evidence).filter(q => q.length > 4 && !q.endsWith(':')))].sort((a,b) => b.length - a.length);
+  for (const q of quotes) { const e = esc(q); if (html.includes(e)) html = html.split(e).join(`<mark>${e}</mark>`); }
+  document.getElementById('noteTitle').textContent = `${n.patient} · ${n.id} (synthetic)`;
+  document.getElementById('noteText').innerHTML = html;
+}
+
+function renderReport(findings) {
+  const n = NOTES[current]; const c = s => findings.filter(x => x.severity===s).length;
+  const decided = findings.filter(f => decisions[f.key]).length;
+  document.getElementById('summary').innerHTML = `
+    <div><div class="big">${findings.length}</div><div class="lbl">findings</div></div>
+    <div><div class="big" style="color:var(--high)">${c('high')}</div><div class="lbl">high</div></div>
+    <div><div class="big" style="color:var(--med)">${c('medium')}</div><div class="lbl">medium</div></div>
+    <div><div class="big" style="color:var(--low)">${c('low')}</div><div class="lbl">low</div></div>
+    <div><div class="big">${decided}/${findings.length}</div><div class="lbl">reviewed</div></div>
+    <div class="sp"></div>
+    <button class="btn" id="copyBtn">Copy correction checklist</button>
+    <button class="btn" id="csvBtn">Export CSV</button>
+    <button class="btn" onclick="window.print()">Print / PDF</button>`;
+  const ul = document.getElementById('findings');
+  ul.innerHTML = findings.length ? findings.map((f,i) => { const d = decisions[f.key];
+    return `<li class="f ${d ? 'done' : ''}">
+      <div class="top"><span class="sev ${f.severity}">${f.severity}</span><span class="src ${f.llm ? 'llm' : ''}">${f.source}</span><span class="title">${esc(f.title)}</span></div>
+      <div class="cite">${esc(f.cite)}</div>
+      <p>${esc(f.explanation)}</p>
+      ${f.evidence.map(q => `<div class="ev" data-q="${esc(q)}" title="Show in note">“${esc(q)}”</div>`).join('')}
+      ${f.llm ? `<div class="verified">✓ Quote found word for word in the note (evidence check)</div>` : ''}
+      <div class="fix"><b>Recommended correction:</b> ${esc(f.fix)}</div>
+      <div class="actions">${d ? `<span class="state" style="color:${d==='accepted' ? 'var(--ok)' : 'var(--muted)'}">${d === 'accepted' ? 'Accepted: added to correction checklist' : 'Dismissed by reviewer'}</span><button class="btn" data-undo="${i}">Undo</button>`
+        : `<button class="btn primary" data-acc="${i}">Accept</button><button class="btn" data-dis="${i}">Dismiss</button>`}</div></li>`; }).join('')
+    : `<li class="empty">No findings with the current rules. Ready for sign-off.</li>`;
+  ul.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { decisions[findings[+b.dataset.acc].key] = 'accepted'; render(); });
+  ul.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => { decisions[findings[+b.dataset.dis].key] = 'dismissed'; render(); });
+  ul.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { delete decisions[findings[+b.dataset.undo].key]; render(); });
+  ul.querySelectorAll('.ev').forEach(e => e.onclick = () => { const m = [...document.querySelectorAll('#noteText mark')].find(x => x.textContent === e.dataset.q);
+    if (m) { m.scrollIntoView({block:'center', behavior:'smooth'}); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1500); } });
+  document.getElementById('copyBtn').onclick = () => { const list = findings.filter(f => decisions[f.key] !== 'dismissed');
+    const txt = `QA corrections for ${n.id} (${n.visit})\n` + list.map((f,i) => `${i+1}. [${f.severity.toUpperCase()}] ${f.title}: ${f.fix}`).join('\n');
+    navigator.clipboard.writeText(txt).then(() => { const b = document.getElementById('copyBtn'); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy correction checklist', 1200); }); };
+  document.getElementById('csvBtn').onclick = () => { const rows = [['note_id','severity','source','finding','reference','evidence','recommended_correction','reviewer_decision']]
+    .concat(findings.map(f => [n.id, f.severity, f.source, f.title, f.cite, f.evidence.join(' | '), f.fix, decisions[f.key] || 'pending']));
+    const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = `qa-${n.id}.csv`; a.click(); };
+}
+
+function renderRules() {
+  document.getElementById('rulesBody').innerHTML = RULES.map((r,i) => `<tr>
+    <td><input type="checkbox" data-on="${i}" ${r.on ? 'checked' : ''} aria-label="Enable ${r.id}"></td>
+    <td><b>${r.id}</b> ${esc(r.name)}</td><td style="color:var(--muted);font-size:13px">${esc(r.cite)}</td>
+    <td><select data-sev="${i}">${['high','medium','low'].map(s => `<option ${s===r.sev ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+    <td>${r.param ? `${esc(r.param.label)} <input type="number" data-par="${i}" value="${r.param.value}" style="width:70px">` : ''}</td></tr>`).join('');
+  document.querySelectorAll('[data-on]').forEach(e => e.onchange = () => { RULES[+e.dataset.on].on = e.checked; render(); });
+  document.querySelectorAll('[data-sev]').forEach(e => e.onchange = () => { RULES[+e.dataset.sev].sev = e.value; render(); });
+  document.querySelectorAll('[data-par]').forEach(e => e.onchange = () => { RULES[+e.dataset.par].param.value = +e.value; render(); });
+}
+
+function render() { const f = runQA(NOTES[current]); renderList(); renderNote(f); renderReport(f); }
+
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  for (const t of ['review','rules','how']) document.getElementById('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab);
+});
+renderRules(); render();
+</script>
+</body>
+</html>
